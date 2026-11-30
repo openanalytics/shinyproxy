@@ -177,6 +177,7 @@ public class AppController extends BaseController {
             }
             map.put("cleanedAppParameterDescriptions", cleanedAppParameterDescriptions);
             map.put("parameterIds", spec.getParameters().getIds());
+            map.put("parameterAutoSelectSingleChoice", spec.getParameters().isAutoSelectSingleChoice());
 
             if (spec.getParameters().getTemplate() != null) {
                 map.put("parameterFragment", renderParameterTemplate(spec.getParameters().getTemplate(), map));
@@ -188,6 +189,7 @@ public class AppController extends BaseController {
             map.put("parameterDefaults", null);
             map.put("parameterDefinitions", null);
             map.put("parameterIds", null);
+            map.put("parameterAutoSelectSingleChoice", false);
             map.put("parameterFragment", null);
         }
         return new ModelAndView("app", map);

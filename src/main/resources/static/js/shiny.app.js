@@ -51,7 +51,8 @@ Shiny.app = {
         parameters: {
             allowedCombinations: null,
             names: null,
-            ids: null
+            ids: null,
+            autoSelectSingleChoice: false
         },
         appPath: null, //  guaranteed to start with /
         containerSubPath: null,
@@ -88,8 +89,9 @@ Shiny.app = {
      * @param parametersIds
      * @param appPath
      * @param containerSubPath
+     * @param parameterAutoSelectSingleChoice
      */
-    start: async function (proxy, heartBeatRate, appName, appInstanceName, parameterAllowedCombinations, parameterDefinitions, parametersIds, appPath, containerSubPath) {
+    start: async function (proxy, heartBeatRate, appName, appInstanceName, parameterAllowedCombinations, parameterDefinitions, parametersIds, appPath, containerSubPath, parameterAutoSelectSingleChoice) {
         Shiny.app.staticState.heartBeatRate = heartBeatRate;
         Shiny.app.staticState.appName = appName;
         Shiny.app.staticState.appInstanceName = appInstanceName;
@@ -98,6 +100,7 @@ Shiny.app = {
         Shiny.app.staticState.parameters.allowedCombinations = parameterAllowedCombinations;
         Shiny.app.staticState.parameters.names = parameterDefinitions;
         Shiny.app.staticState.parameters.ids = parametersIds;
+        Shiny.app.staticState.parameters.autoSelectSingleChoice = parameterAutoSelectSingleChoice === true;
         Shiny.app.runtimeState.proxy = proxy;
         Shiny.app.checkWasAutomaticReload();
         Shiny.app.loadApp();
@@ -108,7 +111,7 @@ Shiny.app = {
         }
         if (Shiny.app.runtimeState.proxy === null) {
             console.log("Start app");
-            if (Shiny.app.staticState.parameters.names !== null) {
+            if (Shiny.app.needsParameterForm()) {
                 Shiny.ui.showParameterForm();
             } else {
                 Shiny.app.startAppWithParameters(null);
@@ -119,7 +122,7 @@ Shiny.app = {
             Shiny.ui.showLoading();
             await Shiny.app.waitForAppStart();
         } else if (Shiny.app.runtimeState.proxy.status === "Paused") {
-            if (Shiny.app.staticState.parameters.names !== null) {
+            if (Shiny.app.needsParameterForm()) {
                 Shiny.ui.showParameterForm();
             } else {
                 Shiny.app.resumeApp(null);
@@ -167,6 +170,16 @@ Shiny.app = {
         } else {
             Shiny.app.loadApp();
         }
+    },
+    needsParameterForm() {
+        const parameters = Shiny.app.staticState.parameters;
+        if (parameters.names === null) {
+            return false;
+        }
+        // Without parameters, the server picks the single allowed combination itself, so a forged choice stays impossible.
+        return !(parameters.autoSelectSingleChoice
+            && parameters.allowedCombinations !== null
+            && parameters.allowedCombinations.length === 1);
     },
     submitParameters(parameters) {
         if (Shiny.app.runtimeState.proxy === null) {

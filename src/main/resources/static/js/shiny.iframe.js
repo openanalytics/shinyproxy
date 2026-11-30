@@ -85,7 +85,7 @@ if (window.parent.Shiny !== undefined
                                 } else if (clonedResponse.status === "fail" && clonedResponse.data === "shinyproxy_authentication_required") {
                                     shinyProxy.ui.showLoggedOutPage();
                                 } else if (clonedResponse.status === "fail" && clonedResponse.data === "app_crashed") {
-                                    shinyProxy.ui.showCrashedPage();
+                                    shinyProxy.ui.showCrashedPage(clonedResponse.reason);
                                 }
                             });
                         }
@@ -122,7 +122,7 @@ if (window.parent.Shiny !== undefined
                         // app stopped
                         shinyProxy.ui.showLoggedOutPage();
                     } else if (res !== null && res.status === "fail" && res.data === "app_crashed") {
-                        shinyProxy.ui.showCrashedPage();
+                        shinyProxy.ui.showCrashedPage(res.reason);
                     }
                 }
             });

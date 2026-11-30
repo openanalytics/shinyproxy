@@ -252,7 +252,7 @@ Shiny.app = {
             }
             if (json.status === "fail" && json.data === "app_crashed") {
                 if (showError) {
-                    Shiny.ui.showCrashedPage();
+                    Shiny.ui.showCrashedPage(json.reason);
                 }
                 return true;
             }

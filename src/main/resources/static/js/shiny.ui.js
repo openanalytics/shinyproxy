@@ -29,17 +29,25 @@ Shiny.ui = {
         $iframe.on("load", () => {
             const _shinyFrame = document.getElementById('shinyframe');
             const content = _shinyFrame.contentDocument.documentElement.textContent || _shinyFrame.contentDocument.documentElement.innerText;
-            if (content === '{"status":"fail","data":"app_crashed"}' || content === '{\"status\":\"fail\",\"data\":\"app_stopped_or_non_existent\"}') {
-                if (!Shiny.app.staticState.noAutomaticReloaded) {
+            let json = null;
+            try {
+                json = JSON.parse(content);
+            } catch {
+                // not a ShinyProxy error response, i.e. the app itself
+            }
+            const failure = (json !== null && typeof json === "object" && json.status === "fail") ? json.data : null;
+            if (failure === "app_crashed" || failure === "app_stopped_or_non_existent") {
+                // A crash with a reason (e.g. out of memory) would happen again: show it instead of reloading.
+                if (!Shiny.app.staticState.noAutomaticReloaded && !json.reason) {
                     Shiny.ui.showLoading();
                     const url = new URL(window.location);
                     url.searchParams.append("sp_automatic_reload", "true");
                     window.location = url;
                 } else {
-                    Shiny.ui.showCrashedPage();
+                    Shiny.ui.showCrashedPage(json.reason);
                 }
             }
-            if (content === '{"status":"fail","data":"shinyproxy_authentication_required"}') {
+            if (failure === "shinyproxy_authentication_required") {
                 shinyProxy.ui.showLoggedOutPage();
             }
             Shiny.app.staticState.noAutomaticReloaded = true;
@@ -173,12 +181,22 @@ Shiny.ui = {
         }
     },
 
-    showCrashedPage: function () {
+    crashReasonMessages: {
+        OutOfMemory: "The app ran out of memory."
+    },
+
+    showCrashedPage: function (reason) {
         Shiny.app.runtimeState.appStopped = true;
         $('#shinyframe').remove();
         $("#loading").hide();
         $("#reconnecting").hide();
         $('#modal').modal('hide')
+        const message = reason ? Shiny.ui.crashReasonMessages[reason] : undefined;
+        if (message) {
+            $('#appCrashedReason').text(message).show();
+        } else {
+            $('#appCrashedReason').hide();
+        }
         $('#appCrashed').show();
     },
 

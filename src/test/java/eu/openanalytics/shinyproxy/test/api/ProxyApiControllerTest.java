@@ -24,9 +24,11 @@ import eu.openanalytics.containerproxy.test.helpers.ShinyProxyInstance;
 import eu.openanalytics.shinyproxy.test.helpers.ApiTestHelper;
 import eu.openanalytics.shinyproxy.test.helpers.Response;
 import jakarta.json.JsonArray;
+import jakarta.json.JsonString;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 public class ProxyApiControllerTest {
@@ -87,6 +89,91 @@ public class ProxyApiControllerTest {
             // try to change user id using other user
             resp = apiTestHelper.callWithAuthDemo2(apiTestHelper.createPutRequest("/api/proxy/" + id + "/userId", "{\"userId\": \"demo2\"}"));
             resp.assertForbidden();
+        }
+    }
+
+    @Test
+    public void testTransferUsersDisabled() {
+        try (ShinyProxyInstance inst = new ShinyProxyInstance("application-test-api.yml")) {
+            ApiTestHelper apiTestHelper = new ApiTestHelper(inst);
+            Response resp = apiTestHelper.callWithAuth(apiTestHelper.createPostRequest("/app_i/01_hello/_"));
+            String id = apiTestHelper.validateProxyObject(resp.jsonSuccess().asJsonObject());
+            inst.client.waitForProxyStatus(id);
+
+            resp = apiTestHelper.callWithAuth(apiTestHelper.createRequest("/api/proxy/" + id + "/transfer-users"));
+            resp.assertForbidden();
+        }
+    }
+
+    @Test
+    public void testTransferUsersWithoutExpression() {
+        try (ShinyProxyInstance inst = new ShinyProxyInstance("application-test-api.yml", Map.of("proxy.allow-transfer-app", "true"))) {
+            ApiTestHelper apiTestHelper = new ApiTestHelper(inst);
+            Response resp = apiTestHelper.callWithAuth(apiTestHelper.createPostRequest("/app_i/01_hello/_"));
+            String id = apiTestHelper.validateProxyObject(resp.jsonSuccess().asJsonObject());
+            inst.client.waitForProxyStatus(id);
+
+            // no restriction: null, any user is accepted
+            resp = apiTestHelper.callWithAuth(apiTestHelper.createRequest("/api/proxy/" + id + "/transfer-users"));
+            Assertions.assertEquals(200, resp.code());
+            Assertions.assertEquals("{\"status\":\"success\",\"data\":null}", resp.body());
+        }
+    }
+
+    @Test
+    public void testTransferUsers() {
+        try (ShinyProxyInstance inst = new ShinyProxyInstance("application-test-api.yml", Map.of(
+            "proxy.allow-transfer-app", "true",
+            "proxy.transfer-app-users-expression", "#{{'demo2', 'jack', '', 'jack', proxy.userId}}"))) {
+            ApiTestHelper apiTestHelper = new ApiTestHelper(inst);
+
+            // without auth, random id
+            Response resp = apiTestHelper.callWithoutAuth(apiTestHelper.createRequest("/api/proxy/" + RANDOM_UUID + "/transfer-users"));
+            resp.assertAuthenticationRequired();
+
+            // with auth, random id
+            resp = apiTestHelper.callWithAuth(apiTestHelper.createRequest("/api/proxy/" + RANDOM_UUID + "/transfer-users"));
+            resp.assertForbidden();
+
+            // start app
+            resp = apiTestHelper.callWithAuth(apiTestHelper.createPostRequest("/app_i/01_hello/_"));
+            String id = apiTestHelper.validateProxyObject(resp.jsonSuccess().asJsonObject());
+            inst.client.waitForProxyStatus(id);
+
+            // other user
+            resp = apiTestHelper.callWithAuthDemo2(apiTestHelper.createRequest("/api/proxy/" + id + "/transfer-users"));
+            resp.assertForbidden();
+
+            // owner: expression result without blanks, duplicates and the owner
+            resp = apiTestHelper.callWithAuth(apiTestHelper.createRequest("/api/proxy/" + id + "/transfer-users"));
+            JsonArray users = resp.jsonSuccess().asJsonArray();
+            Assertions.assertEquals(List.of("demo2", "jack"), users.getValuesAs(JsonString::getString));
+
+            // a user outside the list is refused
+            resp = apiTestHelper.callWithAuth(apiTestHelper.createPutRequest("/api/proxy/" + id + "/userId", "{\"userId\": \"jeff\"}"));
+            resp.assertFail("Cannot transfer app to this user");
+
+            // a user of the list is accepted
+            resp = apiTestHelper.callWithAuth(apiTestHelper.createPutRequest("/api/proxy/" + id + "/userId", "{\"userId\": \"demo2\"}"));
+            resp.jsonSuccess();
+        }
+    }
+
+    @Test
+    public void testTransferUsersInvalidExpression() {
+        try (ShinyProxyInstance inst = new ShinyProxyInstance("application-test-api.yml", Map.of(
+            "proxy.allow-transfer-app", "true",
+            "proxy.transfer-app-users-expression", "#{proxy.doesNotExist}"))) {
+            ApiTestHelper apiTestHelper = new ApiTestHelper(inst);
+            Response resp = apiTestHelper.callWithAuth(apiTestHelper.createPostRequest("/app_i/01_hello/_"));
+            String id = apiTestHelper.validateProxyObject(resp.jsonSuccess().asJsonObject());
+            inst.client.waitForProxyStatus(id);
+
+            // fails closed
+            resp = apiTestHelper.callWithAuth(apiTestHelper.createRequest("/api/proxy/" + id + "/transfer-users"));
+            Assertions.assertEquals(0, resp.jsonSuccess().asJsonArray().size());
+            resp = apiTestHelper.callWithAuth(apiTestHelper.createPutRequest("/api/proxy/" + id + "/userId", "{\"userId\": \"demo2\"}"));
+            resp.assertFail("Cannot transfer app to this user");
         }
     }
 

@@ -160,6 +160,11 @@ public class ProxyApiController extends BaseController {
             return ApiResponse.fail("Cannot transfer app because the proxy is already owned by this user");
         }
 
+        List<String> transferUsers = getTransferUsers(proxy);
+        if (transferUsers != null && transferUsers.stream().noneMatch(user -> accessControlEvaluationService.usernameEquals(user, changeProxyUserIdDto.getUserId()))) {
+            return ApiResponse.fail("Cannot transfer app to this user");
+        }
+
         try {
             String instanceName = proxy.getRuntimeValue(AppInstanceKey.inst);
             if (instanceName.equals("_")) {
@@ -177,6 +182,81 @@ public class ProxyApiController extends BaseController {
             return ApiResponse.failForbidden();
         }
         return ApiResponse.success();
+    }
+
+    @Operation(summary = "Get the users an app can be transferred to.", tags = "ShinyProxy")
+    @ApiResponses(value = {
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "Users returned, from `proxy.transfer-app-users-expression`, without the owner. `null` when the expression is not set: any user is accepted.",
+            content = {
+                @Content(
+                    mediaType = "application/json",
+                    examples = {
+                        @ExampleObject(value = "{\"status\":\"success\", \"data\": [\"jack\", \"jeff\"]}")
+                    }
+                )
+            }),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "401",
+            description = "User is not authenticated.",
+            content = {
+                @Content(
+                    mediaType = "application/json",
+                    examples = {
+                        @ExampleObject(value = "{\"message\":\"shinyproxy_authentication_required\",\"status\":\"fail\"}")
+                    }
+                )
+            }),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "403",
+            description = "Transferring apps is disabled, or the proxy does not exist or is not owned by the user.",
+            content = {
+                @Content(
+                    mediaType = "application/json",
+                    examples = {
+                        @ExampleObject(value = "{\"status\": \"fail\", \"data\": \"forbidden\"}")
+                    }
+                )
+            }),
+    })
+    @RequestMapping(value = "/api/proxy/{proxyId}/transfer-users", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<List<String>>> transferUsers(@PathVariable String proxyId) {
+        if (!allowTransferApp) {
+            return ApiResponse.failForbidden();
+        }
+        Proxy proxy = proxyService.getProxy(proxyId);
+        if (proxy == null || !userService.isOwner(proxy)) {
+            return ApiResponse.failForbidden();
+        }
+        return ApiResponse.success(getTransferUsers(proxy));
+    }
+
+    /**
+     * @return the users the proxy may be transferred to, without its owner, or null when any user is accepted
+     */
+    private List<String> getTransferUsers(Proxy proxy) {
+        if (StringUtils.isBlank(transferAppUsersExpression)) {
+            return null;
+        }
+        Authentication authentication = userService.getCurrentAuth();
+        SpecExpressionContext context = SpecExpressionContext.create(
+            proxy,
+            proxyService.getUserSpec(proxy.getSpecId()),
+            authentication,
+            authentication.getPrincipal(),
+            authentication.getCredentials()).build();
+        try {
+            return expressionResolver.evaluateToList(List.of(transferAppUsersExpression), context).stream()
+                .filter(StringUtils::isNotBlank)
+                .filter(user -> !accessControlEvaluationService.usernameEquals(user, proxy.getUserId()))
+                .distinct()
+                .toList();
+        } catch (Exception e) {
+            // fail closed: an expression that cannot be evaluated allows no transfer
+            slogger.warn(proxy, e, "Error while resolving proxy.transfer-app-users-expression");
+            return List.of();
+        }
     }
 
     /**

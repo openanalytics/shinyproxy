@@ -111,6 +111,7 @@ public abstract class BaseController {
     @Inject
     protected UserAndTargetIdProxyIndex userAndTargetIdProxyIndex;
     protected Boolean allowTransferApp;
+    protected String transferAppUsersExpression;
     @Inject
     private IContainerBackend backend;
     @Inject
@@ -134,6 +135,7 @@ public abstract class BaseController {
         defaultShowNavbar = !Boolean.parseBoolean(environment.getProperty("proxy.hide-navbar"));
         defaultSupportAddress = environment.getProperty("proxy.support.mail-to-address");
         allowTransferApp = environment.getProperty("proxy.allow-transfer-app", Boolean.class, false);
+        transferAppUsersExpression = environment.getProperty("proxy.transfer-app-users-expression");
         List<String> bodyClassesList = EnvironmentUtils.readList(environment, "proxy.body-classes");
         if (bodyClassesList != null && !bodyClassesList.isEmpty()) {
             bodyClasses = String.join(" ", bodyClassesList);

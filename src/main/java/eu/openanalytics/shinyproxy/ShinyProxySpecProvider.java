@@ -617,6 +617,14 @@ public class ShinyProxySpecProvider implements IProxySpecProvider {
             return containerSpec.build().getDockerIpc();
         }
 
+        public void setDockerCgroupParent(SpelField.String cgroupParent) {
+            containerSpec.dockerCgroupParent(cgroupParent);
+        }
+
+        public SpelField.String getDockerCgroupParent() {
+            return containerSpec.build().getDockerCgroupParent();
+        }
+
         public void setDockerGroupAdd(List<String> dockerGroupAdd) {
             containerSpec.dockerGroupAdd(new SpelField.StringList(dockerGroupAdd));
         }
